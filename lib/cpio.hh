@@ -64,4 +64,10 @@ void rpmcpioSetExpectedFileSize(rpmcpio_t cpio, off_t fsize);
 
 ssize_t rpmcpioRead(rpmcpio_t cpio, void * buf, size_t size);
 
+/**
+ * Scratch buffer for bulk payload transfer, allocated on first use and owned
+ * by the cpio object. Size returned in *sz.
+ */
+void * rpmcpioXferBuf(rpmcpio_t cpio, size_t *sz);
+
 #endif	/* H_CPIO */
