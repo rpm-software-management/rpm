@@ -60,4 +60,6 @@ void rpmRelocationBuild(Header h, rpmRelocation *rawrelocs,
 
 RPM_GNUC_INTERNAL
 int rpmIsValidHex(const char *str, size_t slen);
+
+int rpmScriptIsProgTag(rpmTagVal tag);
 #endif	/* H_MISC */
