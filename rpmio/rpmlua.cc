@@ -249,12 +249,22 @@ static int rpm_pcall(lua_State *L, int nargs, int nresults, int errfunc)
     return rc;
 }
 
+static void setLuaError(lua_State *L, char **err)
+{
+    if (err) {
+	const char *e = lua_tostring(L, -1);
+	*err = e ? rstrdup(e) : NULL;
+    }
+}
+
 int rpmluaRunScript(rpmlua lua, const char *script, const char *name,
-		    const char *opts, ARGV_t args)
+		    const char *opts, ARGV_t args, char **err)
 {
     INITSTATE(lua);
     lua_State *L = lua->L;
     int ret = -1;
+    if (err)
+	*err = NULL;
     int oind = 0;
     int nret = 0;
     static const char *lualocal = "local opt, arg = ...;";
@@ -270,6 +280,7 @@ int rpmluaRunScript(rpmlua lua, const char *script, const char *name,
     if (luaL_loadbuffer(L, buf, strlen(buf), name) != 0) {
 	rpmlog(RPMLOG_ERR, _("invalid syntax in lua script: %s\n"),
 		 lua_tostring(L, -1));
+	setLuaError(L, err);
 	lua_pop(L, 1);
 	goto exit;
     }
@@ -300,6 +311,7 @@ int rpmluaRunScript(rpmlua lua, const char *script, const char *name,
     if (rpm_pcall(L, 2, LUA_MULTRET, 0) != 0) {
 	rpmlog(RPMLOG_ERR, _("lua script failed: %s\n"),
 		 lua_tostring(L, -1));
+	setLuaError(L, err);
 	lua_pop(L, 1);
 	goto exit;
     }
@@ -311,6 +323,7 @@ int rpmluaRunScript(rpmlua lua, const char *script, const char *name,
 	if (rpm_pcall(L, nret, 0, 0) != 0) {
 	    rpmlog(RPMLOG_ERR, _("result print failed: %s\n"),
 		    lua_tostring(L, -1));
+	    setLuaError(L, err);
 	    lua_pop(L, 1);
 	    goto exit;
 	}

@@ -1690,6 +1690,49 @@ rpmRC rpmtsSetupTransactionPlugins(rpmts ts)
 
     return rc;
 }
+/* Record a scriptlet failure as a problem, marking the element failed
+ * when the failure is critical: the mark and the problem are one act,
+ * not two separate accountings. Warn-only failures only get the
+ * problem. Trigger scriptlets from the rpmdb have no transaction
+ * element: the problem is kept on the transaction itself, and only
+ * unique problems are kept there, like rpmteAddProblem. */
+static void recordScriptFailure(rpmts ts, rpmte xte, rpmte te, rpmScript script, int warn_only)
+{
+    const char *failmsg = rpmScriptFailMsg(script);
+
+    ts->scriptError = 1;
+    if (failmsg == NULL)
+	return;
+
+    if (xte != NULL) {
+	if (warn_only)
+	    rpmteAddProblemNoMark(te, RPMPROB_SCRIPTLET_ERROR, NULL, failmsg, 0);
+	else
+	    rpmteAddProblem(te, RPMPROB_SCRIPTLET_ERROR, NULL, failmsg, 0);
+    } else {
+	rpmProblem prob = rpmProblemCreate(RPMPROB_SCRIPTLET_ERROR,
+	    rpmteNEVRA(te), rpmteKey(te), NULL,
+	    failmsg, 0);
+	rpmpsi psi;
+	rpmProblem o;
+
+	if (ts->probs == NULL)
+	    ts->probs = rpmpsCreate();
+	/* Only unique problems are kept: the same trigger scriptlet
+	 * failing for several packages is one failure, not one per
+	 * package. */
+	psi = rpmpsInitIterator(ts->probs);
+	while ((o = rpmpsiNext(psi)) != NULL) {
+	    if (rpmProblemCompare(prob, o) == 0)
+		break;
+	}
+	rpmpsFreeIterator(psi);
+	if (o == NULL)
+	    rpmpsAppendProblem(ts->probs, prob);
+	rpmProblemFree(prob);
+    }
+}
+
 /**
  * Run a scriptlet with args.
  *
@@ -1715,13 +1758,20 @@ rpmRC runScript(rpmts ts, rpmte te, Header h, ARGV_const_t prefixes,
     FD_t sfd = NULL;
     int warn_only = !(rpmScriptFlags(script) & RPMSCRIPT_FLAG_CRITICAL);
 
-    if (rpmScriptChrootIn(script))
-	return RPMRC_FAIL;
-
     /* Create a temporary transaction element for triggers from rpmdb */
     if (te == NULL) {
 	te = rpmteNew(ts, h, TR_RPMDB, NULL, NULL, 0);
 	rpmteSetHeader(te, h);
+    }
+
+    if (rpmScriptChrootIn(script)) {
+	/* The script never ran, but the failure is still recorded
+	 * like any other scriptlet failure. A warn-only failure does
+	 * not fail the stage, like a warn-only failure at run time. */
+	recordScriptFailure(ts, xte, te, script, warn_only);
+	if (te != xte)
+	    rpmteFree(te);
+	return warn_only ? RPMRC_OK : RPMRC_FAIL;
     }
 
     sfd = (FD_t)rpmtsNotify(ts, te, RPMCALLBACK_SCRIPT_START, stag, 0);
@@ -1743,7 +1793,7 @@ rpmRC runScript(rpmts ts, rpmte te, Header h, ARGV_const_t prefixes,
      * (which is only happens with %prein and %preun scriptlets) or not.
      */
     if (rc != RPMRC_OK) {
-	ts->scriptError = 1;
+	recordScriptFailure(ts, xte, te, script, warn_only);
 	if (warn_only) {
 	    rc = RPMRC_OK;
 	}
@@ -1777,6 +1827,39 @@ static void rpmtsSync(rpmts ts)
     rpmlog(RPMLOG_DEBUG, "syncing all filesystems\n");
     sync();
 #endif
+}
+
+/* Clean away problems found during the check phase, preserving any
+ * scriptlet failures recorded so far (eg %pretrans): those are facts
+ * of the transaction run itself, not check-phase discoveries */
+static void cleanCheckProblems(rpmts ts)
+{
+    rpmtsi pi = rpmtsiInit(ts);
+    rpmte p;
+
+    while ((p = rpmtsiNext(pi, 0)) != NULL) {
+	rpmps ps = rpmteProblems(p);
+	ARGV_t keep = NULL;
+
+	if (ps != NULL) {
+	    rpmpsi psi = rpmpsInitIterator(ps);
+	    rpmProblem prob;
+	    while ((prob = rpmpsiNext(psi)) != NULL) {
+		if (rpmProblemGetType(prob) == RPMPROB_SCRIPTLET_ERROR)
+		    argvAdd(&keep, rpmProblemGetStr(prob));
+	    }
+	    rpmpsFreeIterator(psi);
+	    rpmpsFree(ps);
+	}
+	rpmteCleanProblems(p);
+	if (keep != NULL) {
+	    ARGV_const_t s;
+	    for (s = keep; *s != NULL; s++)
+		rpmteAddProblemNoMark(p, RPMPROB_SCRIPTLET_ERROR, NULL, *s, 0);
+	    argvFree(keep);
+	}
+    }
+    rpmtsiFree(pi);
 }
 
 int rpmtsRun(rpmts ts, rpmps okProbs, rpmprobFilterFlags ignoreSet)
@@ -1847,15 +1930,29 @@ int rpmtsRun(rpmts ts, rpmps okProbs, rpmprobFilterFlags ignoreSet)
     /* Check again for problems (now including file conflicts,  duh */
     tsprobs = rpmtsProblems(ts);
 
-     /* If unfiltered problems exist, free memory and return. */
-    if ((rpmtsFlags(ts) & RPMTRANS_FLAG_BUILD_PROBS) || (rpmpsNumProblems(tsprobs))) {
+     /* If unfiltered problems exist, free memory and return.
+      * Scriptlet failures recorded as problems do not count here:
+      * they only fail their own element, not the whole transaction. */
+    if (rpmtsFlags(ts) & RPMTRANS_FLAG_BUILD_PROBS) {
 	rc = nelem;
 	goto exit;
+    }
+    if (tsprobs != NULL) {
+	rpmpsi psi = rpmpsInitIterator(tsprobs);
+	rpmProblem prob;
+	while ((prob = rpmpsiNext(psi)) != NULL) {
+	    if (rpmProblemGetType(prob) != RPMPROB_SCRIPTLET_ERROR) {
+		rpmpsFreeIterator(psi);
+		rc = nelem;
+		goto exit;
+	    }
+	}
+	rpmpsFreeIterator(psi);
     }
 
     /* Free up memory taken by problem sets */
     tsprobs = rpmpsFree(tsprobs);
-    rpmtsCleanProblems(ts);
+    cleanCheckProblems(ts);
 
     /*
      * Free up the global string pool unless we expect it to be needed
@@ -1907,6 +2004,31 @@ int rpmtsRun(rpmts ts, rpmps okProbs, rpmprobFilterFlags ignoreSet)
     rc = (nfailed || ts->scriptError) ? -1 : 0;
 
 exit:
+    /* Report the scriptlet failures behind the transaction result,
+     * collected as problems on the transaction elements */
+    rpmps ps = rpmtsProblems(ts);
+    if (ps) {
+	rpmProblem p;
+	rpmpsi psi = rpmpsInitIterator(ps);
+	int nfail = 0;
+	while ((p = rpmpsiNext(psi)) != NULL) {
+	    if (rpmProblemGetType(p) == RPMPROB_SCRIPTLET_ERROR)
+		nfail++;
+	}
+	rpmpsFreeIterator(psi);
+
+	if (nfail) {
+	    rpmlog(RPMLOG_ERR, _("the transaction had %d scriptlet failure(s):\n"), nfail);
+	    psi = rpmpsInitIterator(ps);
+	    while ((p = rpmpsiNext(psi)) != NULL) {
+		if (rpmProblemGetType(p) == RPMPROB_SCRIPTLET_ERROR)
+		    rpmlog(RPMLOG_ERR, "%s\n", rpmProblemGetStr(p));
+	    }
+	    rpmpsFreeIterator(psi);
+	}
+	rpmpsFree(ps);
+    }
+
     /* Run post transaction hook for all plugins */
     if (TsmPreDone) /* If TsmPre hook has been called, call the TsmPost hook */
 	rpmpluginsCallTsmPost(rpmtsPlugins(ts), ts, rc);

@@ -67,7 +67,7 @@ int main(int argc, char *argv[])
     nargs = argvCount(args);
 
     if (execute)
-	ec = rpmluaRunScript(NULL, execute, "<execute>", opts, args);
+	ec = rpmluaRunScript(NULL, execute, "<execute>", opts, args, NULL);
 
     if (nargs >= 1) {
 	if (rpmioSlurp(args[0], (uint8_t **) &buf, &blen)) {
@@ -75,7 +75,7 @@ int main(int argc, char *argv[])
 		args[0], strerror(errno));
 	    goto exit;
 	}
-	ec = rpmluaRunScript(NULL, buf, args[0], opts, args);
+	ec = rpmluaRunScript(NULL, buf, args[0], opts, args, NULL);
     }
 
     /* Mimic Lua standalone interpreter behavior */
