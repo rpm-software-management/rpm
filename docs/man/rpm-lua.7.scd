@@ -263,8 +263,11 @@ The following RPM specific functions are available:
 	```
 
 *glob(*_PATTERN_, [_FLAGS_]*)*
-	Return a table of pathnames matching _PATTERN_.
-	If _FLAGS_ contains *c*, return _PATTERN_ in case of no matches.
+	Return a possibly empty table of pathnames matching _PATTERN_.
+
+	If _FLAGS_ contains *c* and no matches are found, the table will contain
+	_PATTERN_ as the only element. This flag is analogous to *GLOB_NOCHECK*
+	in *glob*(3).
 
 	Example:
 	```

@@ -1171,6 +1171,16 @@ aaa/b*
 
 ],
 [])
+
+RPMTEST_CHECK([[
+rpm --eval "%{lua:t = rpm.glob('aaa/b*'); print(type(t)..' '..#t)}"
+rpm --eval "%{lua:t = rpm.glob('aaa/b*', 'c'); print(type(t)..' '..#t..' '..t[1])}"
+]],
+[0],
+[table 0
+table 1 aaa/b*
+],
+[])
 RPMTEST_CLEANUP
 
 RPMTEST_SETUP([lua macro arguments])
