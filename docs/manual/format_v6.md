@@ -120,6 +120,7 @@ for v6:
 - File type information is stored as MIME types instead of libmagic
   strings in RPMTAG_MIMEDICT and RPMTAG_FILEMIMEINDEX, retrievable
   with RPMTAG_FILEMIMES extension.
+- Scriptlet program tags are always RPM_STRING_ARRAY_TYPE.
 
 The Payload hashes in a signed Header are sufficient to establish
 cryptographic provenance of the package, without having to separately

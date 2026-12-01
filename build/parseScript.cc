@@ -399,13 +399,14 @@ int parseScript(rpmSpec spec, int parsePart)
 	struct rpmtd_s td;
 
 	/*
- 	 * XXX Ancient rpm uses STRING, not STRING_ARRAY type here. Construct
- 	 * the td manually and preserve legacy compat for now...
+ 	 * v3 and v4 use STRING by default for compat reasons, and
+ 	 * STRING_ARRAY only when needed. v6 uses STRING_ARRAY always for
+ 	 * consistency and to match the actual tag definition.
  	 */
 	rpmtdReset(&td);
 	td.tag = progtag;
 	td.count = progArgc;
-	if (progArgc == 1) {
+	if (progArgc == 1 && specRpmFormat(spec) < 6) {
 	    td.data = (void *) *progArgv;
 	    td.type = RPM_STRING_TYPE;
 	} else {
