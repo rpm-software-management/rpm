@@ -1347,6 +1347,22 @@ errxit:
     return NULL;
 }
 
+int specRpmFormat(rpmSpec spec)
+{
+    if (spec->rpmformat == 0) {
+	spec->rpmformat = rpmExpandNumeric("%{?_rpmformat}");
+
+	if (spec->rpmformat != 4 && spec->rpmformat != 6) {
+	    int default_rpmformat = 6;
+	    rpmlog(RPMLOG_WARNING,
+		       _("invalid rpm format %d requested, using %d\n"),
+		       spec->rpmformat, default_rpmformat);
+	    spec->rpmformat = default_rpmformat;
+	}
+    }
+    return spec->rpmformat;
+}
+
 static rpmRC finalizeSpec(rpmSpec spec)
 {
     rpmRC rc = RPMRC_FAIL;
@@ -1361,17 +1377,8 @@ static rpmRC finalizeSpec(rpmSpec spec)
 	headerPutString(spec->packages->header, RPMTAG_GROUP, "Unspecified");
     }
 
-    spec->rpmformat = rpmExpandNumeric("%{?_rpmformat}");
-
-    if (spec->rpmformat != 4 && spec->rpmformat != 6) {
-	int default_rpmformat = 4;
-	rpmlog(RPMLOG_WARNING,
-		   _("invalid rpm format %d requested, using %d\n"),
-		   spec->rpmformat, default_rpmformat);
-	spec->rpmformat = 4;
-    }
-
-    if (spec->rpmformat >= 6) {
+    /* Forces rpm format decision as a side-effect if not already done */
+    if (specRpmFormat(spec) >= 6) {
 	char *nevr = headerGetAsString(spec->sourcePackage->header,
 					RPMTAG_NEVR);
 	headerPutString(spec->packages->header, RPMTAG_SOURCENEVR, nevr);

@@ -1712,7 +1712,7 @@ rpmRC rpmfcGenerateDepends(const rpmSpec spec, Package pkg)
     fc->pkg = pkg;
     fc->skipProv = !pkg->autoProv;
     fc->skipReq = !pkg->autoReq;
-    fc->rpmformat = spec->rpmformat;
+    fc->rpmformat = specRpmFormat(spec);
 
     rpmfi fi = rpmfilesIter(pkg->cpioList, RPMFI_ITER_FWD);
     while ((idx = rpmfiNext(fi)) >= 0) {
@@ -1774,7 +1774,7 @@ rpmRC rpmfcGenerateDepends(const rpmSpec spec, Package pkg)
     /* Add per-file colors(#files) */
     headerPutUint32(pkg->header, RPMTAG_FILECOLORS, fc->fcolor.data(), fc->nfiles);
     
-    if (spec->rpmformat >= 6) {
+    if (specRpmFormat(spec) >= 6) {
 	/* Add mime types(#mime types) */
 	for (rpmsid id = 1; id <= rpmstrPoolNumStr(fc->mdict); id++) {
 	    headerPutString(pkg->header, RPMTAG_MIMEDICT,

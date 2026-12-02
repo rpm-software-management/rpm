@@ -167,7 +167,7 @@ rpmspec -q --define "_rpmformat 9" /data/SPECS/test-subpackages.spec
 test-test2-1.0-1.x86_64
 test-test3-1.0-1.x86_64
 ],
-[warning: invalid rpm format 9 requested, using 4
+[warning: invalid rpm format 9 requested, using 6
 ])
 RPMTEST_CLEANUP
 
@@ -217,6 +217,64 @@ runroot rpm -qp --qf "%{rpmformat} %{name}\n" \
 4 subpkg-mini-test2
 4 subpkg-mini-test3
 4 subpkg-mini
+],
+[])
+RPMTEST_CLEANUP
+
+RPMTEST_SETUP_RW([scriptlet interpreter type])
+AT_KEYWORDS([rpmformat build])
+RPMTEST_CHECK([
+runroot rpmbuild -bb --quiet --define "_rpmformat 4" --define "rel v4" \
+		/data/SPECS/scripts.spec
+
+runroot ${RPM_CONFIGDIR_PATH}/rpmdump /build/RPMS/noarch/scripts-1.0-v4.noarch.rpm | grep -A1 --no-group-separator prog
+],
+[0],
+[	tagno:  1085 (Preinprog)
+	type:      6 (string)
+	tagno:  1086 (Postinprog)
+	type:      6 (string)
+	tagno:  1087 (Preunprog)
+	type:      6 (string)
+	tagno:  1088 (Postunprog)
+	type:      6 (string)
+	tagno:  1091 (Verifyscriptprog)
+	type:      6 (string)
+	tagno:  1153 (Pretransprog)
+	type:      6 (string)
+	tagno:  1154 (Posttransprog)
+	type:      6 (string)
+	tagno:  5105 (Preuntransprog)
+	type:      6 (string)
+	tagno:  5106 (Postuntransprog)
+	type:      6 (string)
+],
+[])
+
+RPMTEST_CHECK([
+runroot rpmbuild -bb --quiet --define "_rpmformat 6" --define "rel v6" \
+		/data/SPECS/scripts.spec
+runroot ${RPM_CONFIGDIR_PATH}/rpmdump /build/RPMS/noarch/scripts-1.0-v6.noarch.rpm | grep -A1 --no-group-separator prog
+],
+[0],
+[	tagno:  1085 (Preinprog)
+	type:      8 (argv)
+	tagno:  1086 (Postinprog)
+	type:      8 (argv)
+	tagno:  1087 (Preunprog)
+	type:      8 (argv)
+	tagno:  1088 (Postunprog)
+	type:      8 (argv)
+	tagno:  1091 (Verifyscriptprog)
+	type:      8 (argv)
+	tagno:  1153 (Pretransprog)
+	type:      8 (argv)
+	tagno:  1154 (Posttransprog)
+	type:      8 (argv)
+	tagno:  5105 (Preuntransprog)
+	type:      8 (argv)
+	tagno:  5106 (Postuntransprog)
+	type:      8 (argv)
 ],
 [])
 RPMTEST_CLEANUP

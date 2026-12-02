@@ -1177,7 +1177,7 @@ static void genCpioListAndHeader(FileList fl, rpmSpec spec, Package pkg, int isS
 			rpmstrPoolStr(fl->pool, flp->gname));
 
 	/* Use 64bit filesizes always on v6, on older only if required. */
-	if (spec->rpmformat >= 6 || fl->largeFiles) {
+	if (specRpmFormat(spec) >= 6 || fl->largeFiles) {
 	    rpm_loff_t rsize64 = (rpm_loff_t)flp->fl_size;
 	    headerPutUint64(h, RPMTAG_LONGFILESIZES, &rsize64, 1);
             (void) rpmlibNeedsFeature(pkg, "LargeFiles", "4.12.0-1");
@@ -1281,7 +1281,7 @@ static void genCpioListAndHeader(FileList fl, rpmSpec spec, Package pkg, int isS
     pkg->dpaths[npaths] = NULL;
 
     /* Use 64bit sizes always on v6, on older only if required. */
-    if (spec->rpmformat < 6 && totalFileSize < UINT32_MAX) {
+    if (specRpmFormat(spec) < 6 && totalFileSize < UINT32_MAX) {
 	rpm_off_t totalsize = totalFileSize;
 	headerPutUint32(h, RPMTAG_SIZE, &totalsize, 1);
     } else {
@@ -1291,7 +1291,7 @@ static void genCpioListAndHeader(FileList fl, rpmSpec spec, Package pkg, int isS
 
     if (digestalgo != RPM_HASH_MD5) {
 	headerPutUint32(h, RPMTAG_FILEDIGESTALGO, &digestalgo, 1);
-	if (spec->rpmformat < 6)
+	if (specRpmFormat(spec) < 6)
 	    rpmlibNeedsFeature(pkg, "FileDigests", "4.6.0-1");
     }
 
@@ -1300,7 +1300,7 @@ static void genCpioListAndHeader(FileList fl, rpmSpec spec, Package pkg, int isS
     }
 
     if (!isSrc && !rpmExpandNumeric("%{_noPayloadPrefix}")) {
-	if (spec->rpmformat < 6)
+	if (specRpmFormat(spec) < 6)
 	    (void) rpmlibNeedsFeature(pkg, "PayloadFilesHavePrefix", "4.0-1");
     }
 
@@ -1317,7 +1317,7 @@ static void genCpioListAndHeader(FileList fl, rpmSpec spec, Package pkg, int isS
 	headerConvert(h, HEADERCONV_EXPANDFILELIST);
     } else {
 	/* Binary packages with dirNames cannot be installed by legacy rpm. */
-	if (spec->rpmformat < 6)
+	if (specRpmFormat(spec) < 6)
 	    (void) rpmlibNeedsFeature(pkg, "CompressedFileNames", "3.0.4-1");
     }
 }
@@ -2610,7 +2610,7 @@ static rpmRC processPackageFiles(rpmSpec spec, rpmBuildPkgFlags pkgFlags,
 #endif
 
     /* Verify that file attributes scope over hardlinks correctly. */
-    if (checkHardLinks(fl.files) && spec->rpmformat < 6)
+    if (checkHardLinks(fl.files) && specRpmFormat(spec) < 6)
 	(void) rpmlibNeedsFeature(pkg, "PartialHardlinkSets", "4.0.4-1");
 
     genCpioListAndHeader(&fl, spec, pkg, 0);

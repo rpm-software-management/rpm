@@ -808,7 +808,7 @@ static rpmRC packageBinary(rpmSpec spec, Package pkg, const char *cookie, int ch
 	return rc;
 
     rc = writeRPM(pkg, NULL, *filename, NULL, spec->buildTime, spec->buildHost,
-		  spec->rpmformat);
+		  specRpmFormat(spec));
     if (rc == RPMRC_OK) {
 	/* Do check each written package if enabled */
 	char *pkgcheck = rpmExpand("%{?_build_pkgcheck} ", *filename, NULL);
@@ -899,7 +899,7 @@ rpmRC packageSources(rpmSpec spec, char **cookie)
 	char *pkgcheck = rpmExpand("%{?_build_pkgcheck_srpm} ", sourcePkg->filename, NULL);
 
 	spec->sourcePkgId = NULL;
-	rc = writeRPM(sourcePkg, &spec->sourcePkgId, sourcePkg->filename, cookie, spec->buildTime, spec->buildHost, spec->rpmformat);
+	rc = writeRPM(sourcePkg, &spec->sourcePkgId, sourcePkg->filename, cookie, spec->buildTime, spec->buildHost, specRpmFormat(spec));
 
 	/* Do check SRPM package if enabled */
 	if (rc == RPMRC_OK && pkgcheck[0] != ' ') {
