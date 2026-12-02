@@ -1,0 +1,9 @@
+Metadata-Version: 2.4
+Name: @PROJECT_NAME@
+Version: @PROJECT_VERSION@
+Summary: Python bindings for rpm
+Project-URL: Homepage, @PROJECT_HOMEPAGE_URL@
+Author: Rpm community
+Author-email: rpm-maint@lists.rpm.org
+License-Expression: GPL-2.0-or-later
+Description: Python bindings for rpm
