@@ -167,7 +167,7 @@ rpmspec -q --define "_rpmformat 9" /data/SPECS/test-subpackages.spec
 test-test2-1.0-1.x86_64
 test-test3-1.0-1.x86_64
 ],
-[warning: invalid rpm format 9 requested, using 4
+[warning: invalid rpm format 9 requested, using 6
 ])
 RPMTEST_CLEANUP
 

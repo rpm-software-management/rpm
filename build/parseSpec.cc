@@ -1364,11 +1364,11 @@ static rpmRC finalizeSpec(rpmSpec spec)
     spec->rpmformat = rpmExpandNumeric("%{?_rpmformat}");
 
     if (spec->rpmformat != 4 && spec->rpmformat != 6) {
-	int default_rpmformat = 4;
+	int default_rpmformat = 6;
 	rpmlog(RPMLOG_WARNING,
 		   _("invalid rpm format %d requested, using %d\n"),
 		   spec->rpmformat, default_rpmformat);
-	spec->rpmformat = 4;
+	spec->rpmformat = default_rpmformat;
     }
 
     if (spec->rpmformat >= 6) {
