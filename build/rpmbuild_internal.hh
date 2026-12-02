@@ -293,6 +293,13 @@ rpmSpec newSpec(void);
 void closeSpec(rpmSpec spec);
 
 /** \ingroup rpmbuild
+ * Get the rpm package format version for the spec, initializing if necessary.
+ * @param spec		spec file control structure
+ * @return		4 or 6
+ */
+int specRpmFormat(rpmSpec spec);
+
+/** \ingroup rpmbuild
  * Read next line from spec file.
  * @param spec		spec file control structure
  * @param strip		truncate comments?
