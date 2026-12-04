@@ -662,7 +662,7 @@ the preceding *%*-character.
 
 	Example:
 	```
-	%{warning:Foo is deprecated}
+	%{warn:Foo is deprecated}
 	```
 
 *%{error:*_STRING_*}*
