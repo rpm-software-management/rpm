@@ -35,7 +35,8 @@ int rpmluaCheckScript(rpmlua lua, const char *script,
 		      const char *name);
 RPM_PRIVATE_API
 int rpmluaRunScript(rpmlua lua, const char *script,
-		    const char *name, const char *opts, ARGV_t args);
+		    const char *name, const char *opts, ARGV_t args,
+		    char **err);
 RPM_PRIVATE_API
 int rpmluaRunScriptFile(rpmlua lua, const char *filename);
 RPM_PRIVATE_API

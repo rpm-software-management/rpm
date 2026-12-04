@@ -64,6 +64,14 @@ FD_t rpmtePayload(rpmte te);
 
 int rpmteProcess(rpmte te, pkgGoal goal, int num);
 
+/* Add a problem without marking the element failed: for problems that
+ * record a failure without failing the element itself (eg warn-only
+ * scriptlet errors, and scriptlet problems preserved across the
+ * check-phase cleanup) */
+RPM_GNUC_INTERNAL
+void rpmteAddProblemNoMark(rpmte te, rpmProblemType type,
+		     const char *altNEVR, const char *str, uint64_t number);
+
 void rpmteAddProblem(rpmte te, rpmProblemType type,
                      const char *altNEVR, const char *str, uint64_t number);
 

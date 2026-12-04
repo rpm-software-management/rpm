@@ -1120,7 +1120,7 @@ static void doLua(rpmMacroBuf mb,  rpmMacroEntry me, ARGV_t argv, size_t *parsed
     rpmluaPushPrintBuffer(lua);
     mc->depth = mb->depth;
     mc->level = mb->level;
-    if (rpmluaRunScript(lua, scriptbuf, name, opts, args) == -1)
+    if (rpmluaRunScript(lua, scriptbuf, name, opts, args, NULL) == -1)
 	mb->error = 1;
     mc->depth = odepth;
     mc->level = olevel;
@@ -1144,7 +1144,7 @@ static void doString(rpmMacroBuf mb, rpmMacroEntry me, ARGV_t argv, size_t *pars
 		"return (string.", argv[0], "(table.unpack(arg)))", NULL);
 
     rpmluaPushPrintBuffer(lua);
-    if (rpmluaRunScript(lua, s, argv[0], NULL, argv+1) == -1)
+    if (rpmluaRunScript(lua, s, argv[0], NULL, argv+1, NULL) == -1)
 	mb->error = 1;
     printbuf = rpmluaPopPrintBuffer(lua);
 
