@@ -26,6 +26,7 @@ if(WITH_IMAEVM)
 endif()
 
 if(WITH_FAPOLICYD)
+	message(WARNING "the fapolicyd plugin is deprecated, see INSTALL")
 	add_library(fapolicyd MODULE fapolicyd.c)
 endif()
 

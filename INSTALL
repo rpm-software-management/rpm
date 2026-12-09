@@ -118,6 +118,10 @@ to disable use -DWITH_ACL=OFF. You'll also need the ACL library,
 available from:
     ftp://oss.sgi.com/projects/xfs/cmd_tars/
 
+The fapolicyd plugin included in rpm is deprecated as of fapolicyd >= 2.0.
+Migrate to the fapolicyd_rpm plugin distributed along with the daemon itself:
+    https://github.com/linux-system-roles/fapolicyd
+
 For best results you should compile with GCC and GNU Make.  Users have
 reported difficulty with other build tools (any patches to lift these
 dependencies are welcome). Both GCC and GNU Make available from 
