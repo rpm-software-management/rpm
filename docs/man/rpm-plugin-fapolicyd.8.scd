@@ -2,7 +2,7 @@ RPM-PLUGIN-FAPOLICYD(8)
 
 # NAME
 
-rpm-plugin-fapolicyd - Fapolicyd plugin for the RPM Package Manager
+rpm-plugin-fapolicyd - Deprecated fapolicyd plugin for the RPM Package Manager
 
 # DESCRIPTION
 
@@ -17,5 +17,7 @@ There are currently no options for this plugin in particular. See
 *rpm-plugins*(8) on how to control plugins in general.
 
 # SEE ALSO
+This plugin is deprecated as of fapolicyd >= 2.0. Users should look to
+migrate to the *fapolicyd_rpm* plugin distributed with the daemon itself.
 
 *fapolicyd*(8), *rpm-plugins*(8)

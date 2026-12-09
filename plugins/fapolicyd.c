@@ -11,6 +11,15 @@
 #include <inttypes.h>
 #include <sys/stat.h>
 
+/*
+ * TO WHOM IT MAY CONCERN:
+ *
+ * This plugin is deprecated and is not being developed anymore.
+ *
+ * Any new work should be filed to the fapolicyd_rpm plugin in fapolicyd
+ * upstream: https://github.com/linux-system-roles/fapolicyd
+ */
+
 #define MAX_WRITE_ERROR_LOGS 5
 
 struct fapolicyd_data {
