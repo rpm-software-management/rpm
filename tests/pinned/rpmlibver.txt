@@ -1,4 +1,4 @@
-librpm.so.10.8.0
-librpmbuild.so.10.8.0
-librpmio.so.10.8.0
-librpmsign.so.10.8.0
+librpm.so.10.8.1
+librpmbuild.so.10.8.1
+librpmio.so.10.8.1
+librpmsign.so.10.8.1
