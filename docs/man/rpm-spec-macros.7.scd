@@ -412,5 +412,12 @@ BuildRequires: arm-and-leg-devel
 *%\_target\_os*
 	The operating system for which the current package is being built for.
 
+## Package metadata
+
+*%evr*
+	The package's *Epoch*, *Version*, and *Release*, as one macro.
+	Epoch is only expanded if your spec has an *Epoch* tag defined.
+	Shorthand for *%{?epoch:%{epoch}:}%{version}-%{release}*.
+
 # SEE ALSO
 *rpmbuild*(1) *rpm-spec*(5) *rpm-macros*(7)
