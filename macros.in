@@ -1398,6 +1398,9 @@ end
     end
 }
 
+# More robust way to call %%{version}-%%{release}
+%evr %{?epoch:%{epoch}:}%{version}-%{release}
+
 # Global buildsystem defaults
 %buildsystem_default_prep() %autosetup -C -p1 %*
 
