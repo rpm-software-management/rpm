@@ -1204,6 +1204,8 @@ RPMTEST_CLEANUP
 # Test pre-built corrupted package verification (corrupted signature)
 RPMTEST_SETUP_RW([rpmkeys -Kv <corrupted signed> 1])
 AT_KEYWORDS([rpmkeys digest signature])
+# https://github.com/rpm-software-management/rpm/issues/4418
+AT_XFAIL_IF([test $RPM_XFAIL -ne 0])
 RPMTEST_SKIP_IF([test x$PGP = xdummy])
 RPMTEST_CHECK([
 
