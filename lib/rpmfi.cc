@@ -2156,15 +2156,17 @@ int rpmfiArchiveWriteFile(rpmfi fi, FD_t fd)
     rpm_loff_t left;
     int rc = 0;
     size_t len;
-    char buf[BUFSIZ*4];
 
     if (fi == NULL || fi->archive == NULL || fd == NULL)
 	return -1;
 
+    size_t bufsize = 0;
+    char *buf = (char *)rpmcpioXferBuf(fi->archive, &bufsize);
+
     left = rpmfiFSize(fi);
 
     while (left) {
-	len = (left > sizeof(buf) ? sizeof(buf) : left);
+	len = (left > bufsize ? bufsize : left);
 	if (Fread(buf, sizeof(*buf), len, fd) != len || Ferror(fd)) {
 	    rc = RPMERR_READ_FAILED;
 	    break;
@@ -2350,7 +2352,8 @@ int rpmfiArchiveReadToFilePsm(rpmfi fi, FD_t fd, int nodigest, rpmpsm psm)
     const unsigned char * fidigest = NULL;
     int digestalgo = 0;
     int rc = 0;
-    char buf[BUFSIZ*4];
+    size_t bufsize = 0;
+    char *buf = (char *)rpmcpioXferBuf(fi->archive, &bufsize);
 
     if (!nodigest) {
 	digestalgo = rpmfiDigestAlgo(fi);
@@ -2360,7 +2363,7 @@ int rpmfiArchiveReadToFilePsm(rpmfi fi, FD_t fd, int nodigest, rpmpsm psm)
 
     while (left) {
 	size_t len;
-	len = (left > sizeof(buf) ? sizeof(buf) : left);
+	len = (left > bufsize ? bufsize : left);
 	if (rpmcpioRead(fi->archive, buf, len) != len) {
 	    rc = RPMERR_READ_FAILED;
 	    goto exit;
