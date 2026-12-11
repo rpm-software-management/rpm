@@ -587,6 +587,9 @@ int rpmvsVerify(struct rpmvs_s *sis, int vfylevel, int range,
     if (verified[RPMSIG_SIGNATURE_TYPE])
 	vfylevel |= RPMSIG_SIGNATURE_TYPE;
 
+    int missing_digest = range & ~verified[RPMSIG_DIGEST_TYPE];
+    int missing_signature = range & ~verified[RPMSIG_SIGNATURE_TYPE];
+
     for (int i = 0; i < sis->nsigs && cont; i++) {
 	struct rpmsinfo_s *sinfo = &sis->sigs[i];
 	int strength = (sinfo->type | sinfo->strength);
@@ -599,14 +602,10 @@ int rpmvsVerify(struct rpmvs_s *sis, int vfylevel, int range,
 		sinfo->rc = RPMRC_NOTFOUND;
 	}
 
-	if (vfylevel & strength & RPMSIG_DIGEST_TYPE) {
-	    int missing = (range & ~verified[RPMSIG_DIGEST_TYPE]);
-	    required |= (missing & sinfo->range);
-	}
-	if (vfylevel & strength & RPMSIG_SIGNATURE_TYPE) {
-	    int missing = (range & ~verified[RPMSIG_SIGNATURE_TYPE]);
-	    required |= (missing & sinfo->range);
-	}
+	if (vfylevel & strength & RPMSIG_DIGEST_TYPE)
+	    required |= (missing_digest & sinfo->range);
+	if (vfylevel & strength & RPMSIG_SIGNATURE_TYPE)
+	    required |= (missing_signature & sinfo->range);
 
 	if (!required && sinfo->rc == RPMRC_NOTFOUND)
 	    continue;
@@ -628,9 +627,9 @@ int rpmvsVerify(struct rpmvs_s *sis, int vfylevel, int range,
 	};
     }
 
-    if ((vfylevel & RPMSIG_DIGEST_TYPE) && (verified[RPMSIG_DIGEST_TYPE] != range))
+    if ((vfylevel & RPMSIG_DIGEST_TYPE) && missing_digest != 0)
 	failed |= RPMSIG_DIGEST_TYPE;
-    if ((vfylevel & RPMSIG_SIGNATURE_TYPE) && (verified[RPMSIG_SIGNATURE_TYPE] != range))
+    if ((vfylevel & RPMSIG_SIGNATURE_TYPE) && missing_signature != 0)
 	failed |= RPMSIG_SIGNATURE_TYPE;
 
     return failed;
