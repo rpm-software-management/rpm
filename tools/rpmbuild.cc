@@ -350,13 +350,8 @@ static int isSpecFile(const char * specfile)
 	    checking = 0;
 	    break;
 	default:
-#if 0
-	    if (checking && !(isprint(*s) || isspace(*s))) return 0;
-	    break;
-#else
 	    if (checking && !(isprint(*s) || isspace(*s)) && *(unsigned char *)s < 32) return 0;
 	    break;
-#endif
 	}
     }
     return 1;
