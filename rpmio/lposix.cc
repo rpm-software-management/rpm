@@ -213,12 +213,6 @@ static int aux_files(lua_State *L)
 	else
 	{
 		lua_pushstring(L, entry->d_name);
-#if 0
-#ifdef _DIRENT_HAVE_D_TYPE
-		lua_pushstring(L, filetype(DTTOIF(entry->d_type)));
-		return 2;
-#endif
-#endif
 	}
 	return 1;
 }
