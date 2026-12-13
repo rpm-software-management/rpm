@@ -96,8 +96,6 @@ struct rpmts_s {
 
     rpmtriggers trigs2run;   /*!< Transaction file triggers */
 
-    int min_writes;             /*!< macro minimize_writes used */
-
     time_t overrideTime;	/*!< Time value used when overriding system clock. */
     int scriptError;		/*!< scriptlet error tracking */
 };

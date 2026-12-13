@@ -98,14 +98,6 @@ opposed to just package building) parts:
 *%\_keyringpath* _DIRECTORY_
 	The location of the keyring path for non-rpmdb variants.
 
-*%\_minimize_writes* _VALUE_
-	Minimize writes during transactions (at the cost of more reads) to
-	conserve eg SSD disks (EXPERIMENTAL). Possible values are:
-	- *0*: disable
-	- *1*: enable
-	- *-1*: (or undefined) autodetect on platforms where supported,
-	  otherwise default to disabled
-
 *%\_netsharedpath* _PATH_
 	A colon separated list of paths where files should *not* be installed.
 	Usually, these are network filesystem mount points.
