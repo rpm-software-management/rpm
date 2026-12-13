@@ -13,15 +13,6 @@
 #include <sys/statvfs.h>
 #include <fcntl.h>
 
-/* duplicated from cpio.c */
-#if defined(MAJOR_IN_MKDEV)
-#include <sys/mkdev.h>
-#elif defined(MAJOR_IN_SYSMACROS)
-#include <sys/sysmacros.h>
-#else
-#include <sys/types.h> /* already included from system.h */
-#endif
-
 #include <rpm/rpmlib.h>		/* rpmMachineScore, rpmReadPackageFile */
 #include <rpm/rpmmacro.h>	/* XXX for rpmExpand */
 #include <rpm/rpmlog.h>
@@ -92,27 +83,6 @@ static string getMntPoint(const char *dirName, dev_t dev)
     return res;
 }
 
-static int getRotational(const string dirName, dev_t dev)
-{
-    int rotational = 1;	/* Be a good pessimist, assume the worst */
-#if defined(__linux__)
-    char *devpath = NULL;
-    FILE *f = NULL;
-
-    rasprintf(&devpath, "/sys/dev/block/%d:%d/queue/rotational",
-			major(dev), minor(dev));
-    if ((f = fopen(devpath, "r")) != NULL) {
-	int v;
-	if (fscanf(f, "%d", &v) == 1)
-	    rotational = (v == 1);
-	fclose(f);
-    }
-    free(devpath);
-#endif
-
-    return rotational;
-}
-
 static int rpmtsInitDSI(const rpmts ts)
 {
     ts->dsi.clear();
@@ -157,9 +127,6 @@ static diskspaceInfo *rpmtsCreateDSI(const rpmts ts, dev_t dev,
     /* Find mount point belonging to this device number */
     dsi->mntPoint = getMntPoint(dirName, dsi->dev);
 
-    /* Initialized on demand */
-    dsi->rotational = -1;
-
     /* normalize block size to 4096 bytes if it is too big. */
     if (dsi->bsize > 4096) {
 	uint64_t old_size = dsi->bavail * dsi->bsize;
@@ -171,9 +138,9 @@ static diskspaceInfo *rpmtsCreateDSI(const rpmts ts, dev_t dev,
     }
 
     rpmlog(RPMLOG_DEBUG,
-	   "0x%08x %8" PRId64 " %12" PRId64 " %12" PRId64" rotational:%d %s\n",
+	   "0x%08x %8" PRId64 " %12" PRId64 " %12" PRId64" %s\n",
 	   (unsigned) dsi->dev, dsi->bsize,
-	   dsi->bavail, dsi->iavail, dsi->rotational,
+	   dsi->bavail, dsi->iavail,
 	   dsi->mntPoint.c_str());
     return dsi;
 }
@@ -190,21 +157,6 @@ static diskspaceInfo *rpmtsGetDSI(const rpmts ts, dev_t dev,
     }
 
     return dsi;
-}
-
-static int rpmtsGetDSIRotational(rpmts ts)
-{
-    int rc = 1;
-    int nrot = 0;
-    for (auto & entry : ts->dsi) {
-	diskspaceInfo *dsi = &entry.second;
-	if (dsi->rotational < 0)
-	    dsi->rotational = getRotational(dsi->mntPoint, dsi->dev);
-	nrot += dsi->rotational;
-    }
-    if (ts->dsi.empty() == false && nrot == 0)
-	rc = 0;
-    return rc;
 }
 
 static void rpmtsUpdateDSI(const rpmts ts, dev_t dev, const char *dirName,
@@ -1493,40 +1445,8 @@ static int rpmtsSetup(rpmts ts, rpmprobFilterFlags ignoreSet)
     return 0;
 }
 
-/* XXX _minimize_writes is not safe for mass-consumption yet */
-#if 0
-/* Push a macro with current value or default if no previous value exists */
-static void ensureMacro(const char *name, const char *def)
-{
-    char *s = rpmExpand("%{?", name, "}", NULL);
-
-    if (*s != '\0' && atoi(s) >= 0)
-	def = s;
-
-    rpmPushMacro(NULL, name, NULL, def, 0);
-    free(s);
-}
-
-/* Enable / disable optimizations for solid state disks */
-static void setSSD(int enable)
-{
-    if (enable) {
-	rpmlog(RPMLOG_DEBUG, "optimizing for non-rotational disks\n");
-	ensureMacro("_minimize_writes", "1");
-    } else {
-	rpmPopMacro(NULL, "_minimize_writes");
-    }
-}
-#else
-static void setSSD(int enable)
-{
-}
-#endif
-
 static int rpmtsFinish(rpmts ts)
 {
-    if (rpmtsGetDSIRotational(ts) == 0)
-	setSSD(0);
     rpmtsFreeDSI(ts);
     return rpmChrootSet(NULL);
 }
@@ -1624,9 +1544,6 @@ static int rpmtsPrepare(rpmts ts)
 	}
 	rpmtsiFree(pi);
     }
-
-    if (rpmtsGetDSIRotational(ts) == 0)
-	setSSD(1);
 
 exit:
     fpCacheFree(fpc);

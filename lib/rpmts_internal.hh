@@ -29,8 +29,6 @@ struct diskspaceInfo {
     int64_t oineeded;	/*!< Bookkeeping to avoid duplicate reports */
     int64_t bdelta;	/*!< Delta for temporary space need on updates */
     int64_t idelta;	/*!< Delta for temporary inode need on updates */
-
-    int rotational;	/*!< Rotational media? */
 };
 
 /* Transaction set elements information */
