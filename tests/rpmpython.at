@@ -1074,3 +1074,11 @@ True
 True
 True
 ]);
+
+RPMPY_TEST([module metadata],[
+from importlib.metadata import metadata
+m = metadata('rpm')
+print(m['name'], m['version'], m['metadata-version'])
+],
+[rpm AT_PACKAGE_VERSION 2.4]
+)
