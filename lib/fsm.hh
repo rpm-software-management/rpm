@@ -27,7 +27,18 @@ int rpmPackageFilesInstall(rpmts ts, rpmte te, rpmfiles files,
 int rpmPackageFilesRemove(rpmts ts, rpmte te, rpmfiles files,
               rpmpsm psm, char ** failedFile);
 
-int rpmfiArchiveReadToFilePsm(rpmfi fi, FD_t fd, int nodigest, rpmpsm psm);
+/* Unit of comparing and writing payload data against cloned data */
+#define CLONE_BLOCK 4096
+
+/*
+ * Only keep the clone when most of the start of the file matches it: sharing
+ * just a few blocks saves little I/O but costs metadata and fragmentation.
+ */
+#define CLONE_MIN_SHARED_PCT	75
+#define CLONE_MIN_SHARED	(4 * CLONE_BLOCK)
+
+int rpmfiArchiveReadToFilePsm(rpmfi fi, FD_t fd, int nodigest, int cloned,
+			      rpmpsm psm);
 
 void rpmpsmNotify(rpmpsm psm, rpmCallbackType what, rpm_loff_t amount);
 

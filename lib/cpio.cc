@@ -18,6 +18,7 @@
 #else
 #include <sys/types.h> /* already included from system.h */
 #endif
+#include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
 
@@ -36,6 +37,7 @@ struct rpmcpio_s {
     char mode;
     off_t offset;
     off_t fileend;
+    void *xferbuf;
 };
 
 /*
@@ -98,6 +100,16 @@ off_t rpmcpioTell(rpmcpio_t cpio)
     return cpio->offset;
 }
 
+#define RPMCPIO_XFERBUF_SIZE (256 * 1024)
+
+void * rpmcpioXferBuf(rpmcpio_t cpio, size_t *sz)
+{
+    *sz = RPMCPIO_XFERBUF_SIZE;
+    if (cpio->xferbuf == NULL)
+        cpio->xferbuf = xmalloc(RPMCPIO_XFERBUF_SIZE);
+
+    return cpio->xferbuf;
+}
 
 /**
  * Convert string to unsigned integer (with buffer size check).
@@ -462,6 +474,7 @@ rpmcpio_t rpmcpioFree(rpmcpio_t cpio)
     if (cpio) {
 	if (cpio->fd)
 	    (void) rpmcpioClose(cpio);
+	free(cpio->xferbuf);
 	delete cpio;
     }
     return NULL;

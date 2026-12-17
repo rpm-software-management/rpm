@@ -29,8 +29,6 @@ struct diskspaceInfo {
     int64_t oineeded;	/*!< Bookkeeping to avoid duplicate reports */
     int64_t bdelta;	/*!< Delta for temporary space need on updates */
     int64_t idelta;	/*!< Delta for temporary inode need on updates */
-
-    int rotational;	/*!< Rotational media? */
 };
 
 /* Transaction set elements information */
@@ -97,8 +95,6 @@ struct rpmts_s {
     std::atomic_int nrefs;	/*!< Reference count. */
 
     rpmtriggers trigs2run;   /*!< Transaction file triggers */
-
-    int min_writes;             /*!< macro minimize_writes used */
 
     time_t overrideTime;	/*!< Time value used when overriding system clock. */
     int scriptError;		/*!< scriptlet error tracking */

@@ -5,6 +5,7 @@
 
 #include "system.h"
 
+#include <algorithm>
 #include <unordered_map>
 #include <vector>
 #include <memory>
@@ -945,75 +946,6 @@ int rpmfilesCompare(rpmfiles afi, int aix, rpmfiles bfi, int bix)
 
     return 0;
 }
-
-int rpmfileContentsEqual(rpmfiles ofi, int oix, rpmfiles nfi, int nix)
-{
-    char * fn = rpmfilesFN(nfi, nix);
-    rpmFileTypes diskWhat, newWhat, oldWhat;
-    struct stat sb;
-    int equal = 0;
-
-    if (fn == NULL || (lstat(fn, &sb))) {
-	goto exit; /* The file doesn't exist on the disk */
-    }
-
-    if (rpmfilesFSize(nfi, nix) != sb.st_size) {
-	goto exit;
-    }
-
-    diskWhat = rpmfiWhatis((rpm_mode_t)sb.st_mode);
-    newWhat = rpmfiWhatis(rpmfilesFMode(nfi, nix));
-    oldWhat = rpmfiWhatis(rpmfilesFMode(ofi, oix));
-    if ((diskWhat != newWhat) || (diskWhat != oldWhat)) {
-	goto exit;
-    }
-
-    if (diskWhat == REG) {
-	int oalgo, nalgo;
-	size_t odiglen, ndiglen;
-	const unsigned char * odigest, * ndigest;
-	char buffer[1024];
-
-	odigest = rpmfilesFDigest(ofi, oix, &oalgo, &odiglen);
-	ndigest = rpmfilesFDigest(nfi, nix, &nalgo, &ndiglen);
-	/* See if the file in old pkg is identical to the one in new pkg */
-	if ((oalgo != nalgo) || (odiglen != ndiglen) || (!ndigest) ||
-	    (memcmp(odigest, ndigest, ndiglen) != 0)) {
-	    goto exit;
-	}
-
-	if (rpmDoDigest(nalgo, fn, 0, (unsigned char *)buffer) != 0) {
-	     goto exit;		/* assume file has been removed */
-	}
-
-	/* See if the file on disk is identical to the one in new pkg */
-	if (memcmp(ndigest, buffer, ndiglen) == 0) {
-	    equal = 1;
-	    goto exit;
-	}
-    }  else if (diskWhat == LINK) {
-	const char * nFLink;
-	char buffer[1024];
-	ssize_t link_len;
-
-	nFLink = rpmfilesFLink(nfi, nix);
-	link_len = readlink(fn, buffer, sizeof(buffer) - 1);
-	if (link_len == -1) {
-	    goto exit;		/* assume file has been removed */
-	}
-	buffer[link_len] = '\0';
-	/* See if the link on disk is identical to the one in new pkg */
-	if (nFLink && rstreq(nFLink, buffer)) {
-	    equal = 1;
-	    goto exit;
-	}
-    }
-
-exit:
-    free(fn);
-    return equal;
-}
-
 
 rpmFileAction rpmfilesDecideFate(rpmfiles ofi, int oix,
 				   rpmfiles nfi, int nix,
@@ -2156,15 +2088,17 @@ int rpmfiArchiveWriteFile(rpmfi fi, FD_t fd)
     rpm_loff_t left;
     int rc = 0;
     size_t len;
-    char buf[BUFSIZ*4];
 
     if (fi == NULL || fi->archive == NULL || fd == NULL)
 	return -1;
 
+    size_t bufsize = 0;
+    char *buf = (char *)rpmcpioXferBuf(fi->archive, &bufsize);
+
     left = rpmfiFSize(fi);
 
     while (left) {
-	len = (left > sizeof(buf) ? sizeof(buf) : left);
+	len = (left > bufsize ? bufsize : left);
 	if (Fread(buf, sizeof(*buf), len, fd) != len || Ferror(fd)) {
 	    rc = RPMERR_READ_FAILED;
 	    break;
@@ -2341,44 +2275,125 @@ ssize_t rpmfiArchiveRead(rpmfi fi, void * buf, size_t size)
     return rpmcpioRead(fi->archive, buf, size);
 }
 
-int rpmfiArchiveReadToFilePsm(rpmfi fi, FD_t fd, int nodigest, rpmpsm psm)
+static int blockSame(const char *buf, const char *cmp, size_t have,
+		     size_t b, size_t blen)
+{
+    return b + blen <= have && memcmp(buf + b, cmp + b, blen) == 0;
+}
+
+static int worthSharing(const char *buf, const char *cmp, size_t have,
+			size_t len)
+{
+    size_t same = 0;
+    for (size_t b = 0; b < len; b += CLONE_BLOCK) {
+	size_t blen = std::min<size_t>(CLONE_BLOCK, len - b);
+	if (blockSame(buf, cmp, have, b, blen))
+	    same += blen;
+    }
+    return same >= CLONE_MIN_SHARED && same * 100 >= len * CLONE_MIN_SHARED_PCT;
+}
+
+/* Write the blocks of buf that differ from the cloned data in cmp */
+static int writeChangedBlocks(int fdno, const char *buf, const char *cmp,
+			      size_t have, size_t len, rpm_loff_t off)
+{
+    size_t b = 0;
+    while (b < len) {
+	size_t blen = std::min<size_t>(CLONE_BLOCK, len - b);
+	if (blockSame(buf, cmp, have, b, blen)) {
+	    b += blen;
+	    continue;
+	}
+	/* Write adjacent changed blocks at once */
+	size_t e = b + blen;
+	while (e < len) {
+	    size_t elen = std::min<size_t>(CLONE_BLOCK, len - e);
+	    if (blockSame(buf, cmp, have, e, elen))
+		break;
+	    e += elen;
+	}
+	if (pwrite(fdno, buf + b, e - b, off + b) != (ssize_t)(e - b))
+	    return -1;
+	b = e;
+    }
+    return 0;
+}
+
+int rpmfiArchiveReadToFilePsm(rpmfi fi, FD_t fd, int nodigest, int cloned,
+			      rpmpsm psm)
 {
     if (fi == NULL || fi->archive == NULL || fd == NULL)
 	return -1;
 
     rpm_loff_t left = rpmfiFSize(fi);
+    rpm_loff_t off = 0;
     const unsigned char * fidigest = NULL;
     int digestalgo = 0;
+    DIGEST_CTX ctx = NULL;
+    int fdno = Fileno(fd);
     int rc = 0;
-    char buf[BUFSIZ*4];
+    size_t bufsize = 0;
+    char *buf = (char *)rpmcpioXferBuf(fi->archive, &bufsize);
+    std::vector<char> cmpbuf(cloned ? bufsize : 0);
 
     if (!nodigest) {
 	digestalgo = rpmfiDigestAlgo(fi);
 	fidigest = rpmfilesFDigest(fi->files, rpmfiFX(fi), NULL, NULL);
-	fdInitDigest(fd, digestalgo, 0);
+	ctx = rpmDigestInit(digestalgo, RPMDIGEST_NONE);
     }
 
     while (left) {
 	size_t len;
-	len = (left > sizeof(buf) ? sizeof(buf) : left);
+	len = (left > bufsize ? bufsize : left);
 	if (rpmcpioRead(fi->archive, buf, len) != len) {
 	    rc = RPMERR_READ_FAILED;
 	    goto exit;
 	}
-	if ((Fwrite(buf, sizeof(*buf), len, fd) != len) || Ferror(fd)) {
+	if (cloned) {
+	    /* Only write the blocks that differ from the cloned data */
+	    ssize_t n = pread(fdno, cmpbuf.data(), len, off);
+	    size_t have = (n > 0) ? n : 0;
+
+	    if (have == len && memcmp(buf, cmpbuf.data(), len) == 0) {
+		/* Unchanged */
+	    } else if (off == 0 && !worthSharing(buf, cmpbuf.data(), have, len)) {
+		/* Too little in common at the start, write the file normally */
+		if (ftruncate(fdno, 0)) {
+		    rc = RPMERR_WRITE_FAILED;
+		    goto exit;
+		}
+		cloned = 0;
+	    } else if (writeChangedBlocks(fdno, buf, cmpbuf.data(), have, len, off)) {
+		rc = RPMERR_WRITE_FAILED;
+		goto exit;
+	    }
+	}
+	if (!cloned && ((Fwrite(buf, sizeof(*buf), len, fd) != len) || Ferror(fd))) {
 	    rc = RPMERR_WRITE_FAILED;
 	    goto exit;
 	}
+	rpmDigestUpdate(ctx, buf, len);
 
 	rpmpsmNotify(psm, RPMCALLBACK_INST_PROGRESS, rpmfiArchiveTell(fi));
 	left -= len;
+	off += len;
+    }
+
+    if (cloned) {
+	struct stat sb;
+	if (fstat(fdno, &sb) ||
+		(sb.st_size != (off_t)off && ftruncate(fdno, off))) {
+	    rc = RPMERR_WRITE_FAILED;
+	    goto exit;
+	}
     }
 
     if (!nodigest) {
 	void * digest = NULL;
 
 	(void) Fflush(fd);
-	fdFiniDigest(fd, digestalgo, &digest, NULL, 0);
+	rpmDigestFinal(ctx, &digest, NULL, 0);
+	ctx = NULL;
 
 	if (digest != NULL && fidigest != NULL) {
 	    size_t diglen = rpmDigestLength(digestalgo);
@@ -2399,12 +2414,13 @@ int rpmfiArchiveReadToFilePsm(rpmfi fi, FD_t fd, int nodigest, rpmpsm psm)
     }
 
 exit:
+    rpmDigestFinal(ctx, NULL, NULL, 0);
     return rc;
 }
 
 int rpmfiArchiveReadToFile(rpmfi fi, FD_t fd, int nodigest)
 {
-    return rpmfiArchiveReadToFilePsm(fi, fd, nodigest, NULL);
+    return rpmfiArchiveReadToFilePsm(fi, fd, nodigest, 0, NULL);
 }
 
 char * rpmfileStrerror(int rc)

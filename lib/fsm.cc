@@ -9,6 +9,11 @@
 #include <utime.h>
 #include <errno.h>
 #include <fcntl.h>
+#ifdef __linux__
+#include <sys/ioctl.h>
+#include <sys/vfs.h>
+#include <linux/fs.h>
+#endif
 #ifdef WITH_CAP
 #include <sys/capability.h>
 #endif
@@ -168,7 +173,7 @@ static int fsmOpen(int *wfdp, int dirfd, const char *dest)
 {
     int rc = 0;
     /* Create the file with 0200 permissions (write by owner). */
-    int fd = openat(dirfd, dest, O_WRONLY|O_EXCL|O_CREAT, 0200);
+    int fd = openat(dirfd, dest, O_RDWR|O_EXCL|O_CREAT, 0200);
 
     if (fd < 0)
 	rc = RPMERR_OPEN_FAILED;
@@ -182,10 +187,87 @@ static int fsmOpen(int *wfdp, int dirfd, const char *dest)
     return rc;
 }
 
-static int fsmUnpack(rpmfi fi, int fdno, rpmpsm psm, int nodigest)
+#define FSM_CLONED	(1 << 0)
+#define FSM_COWHINT	(1 << 1)
+
+#ifdef FS_XFLAG_COWEXTSIZE
+static int fsmSetCowHint(int fdno)
+{
+    struct fsxattr fa;
+    struct statfs sfs;
+
+    if (ioctl(fdno, FS_IOC_FSGETXATTR, &fa) || fstatfs(fdno, &sfs))
+	return 0;
+    if (fa.fsx_xflags & FS_XFLAG_COWEXTSIZE)
+	return 0;
+    fa.fsx_xflags |= FS_XFLAG_COWEXTSIZE;
+    fa.fsx_cowextsize = sfs.f_bsize;
+    return (ioctl(fdno, FS_IOC_FSSETXATTR, &fa) == 0);
+}
+
+static void fsmClearCowHint(int fdno)
+{
+    struct fsxattr fa;
+
+    if (ioctl(fdno, FS_IOC_FSGETXATTR, &fa) == 0) {
+	fa.fsx_xflags &= ~FS_XFLAG_COWEXTSIZE;
+	fa.fsx_cowextsize = 0;
+	(void) ioctl(fdno, FS_IOC_FSSETXATTR, &fa);
+    }
+}
+#else
+static int fsmSetCowHint(int fdno)
+{
+    return 0;
+}
+
+static void fsmClearCowHint(int fdno)
+{
+}
+#endif
+
+/*
+ * Clone the data of the file being replaced into the new temporary file,
+ * so that only the parts that differ need to be written. The contents are
+ * always compared against the payload.
+ */
+static int fsmClone(int dirfd, rpmfi fi, int fdno)
+{
+    int cloned = 0;
+#ifdef FICLONE
+    if (rpmfiFSize(fi) >= CLONE_MIN_SHARED) {
+	char *path = fsmFsPath(fi, NULL);
+	struct stat sb;
+
+	errno = 0;
+	if (fstatat(dirfd, path, &sb, AT_SYMLINK_NOFOLLOW) == 0 &&
+		S_ISREG(sb.st_mode)) {
+	    int ofd = openat(dirfd, path, O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+	    if (ofd >= 0) {
+		if (fstat(ofd, &sb) == 0 && S_ISREG(sb.st_mode) &&
+			ioctl(fdno, FICLONE, ofd) == 0) {
+		    cloned = FSM_CLONED;
+		    if (fsmSetCowHint(fdno))
+			cloned |= FSM_COWHINT;
+		}
+		close(ofd);
+	    }
+	}
+
+	if (_fsm_debug) {
+	    rpmlog(RPMLOG_DEBUG, " %8s (%s [%d]) %s\n", __func__,
+		   path, fdno, cloned ? "cloned" : (errno ? strerror(errno) : ""));
+	}
+	free(path);
+    }
+#endif
+    return cloned;
+}
+
+static int fsmUnpack(rpmfi fi, int fdno, rpmpsm psm, int nodigest, int cloned)
 {
     FD_t fd = fdDup(fdno);
-    int rc = rpmfiArchiveReadToFilePsm(fi, fd, nodigest, psm);
+    int rc = rpmfiArchiveReadToFilePsm(fi, fd, nodigest, cloned, psm);
     if (_fsm_debug) {
 	rpmlog(RPMLOG_DEBUG, " %8s (%s %" PRIu64 " bytes [%d]) %s\n", __func__,
 	       rpmfiFN(fi), rpmfiFSize(fi), Fileno(fd),
@@ -222,8 +304,12 @@ static int fsmMkfile(int dirfd, rpmfi fi, struct filedata_s *fp, rpmfiles files,
 
     /* If the file has content, unpack it */
     if (rpmfiArchiveHasContent(fi)) {
-	if (!rc)
-	    rc = fsmUnpack(fi, fd, psm, nodigest);
+	if (!rc) {
+	    int cloned = fp->suffix ? fsmClone(dirfd, fi, fd) : 0;
+	    rc = fsmUnpack(fi, fd, psm, nodigest, cloned & FSM_CLONED);
+	    if (cloned & FSM_COWHINT)
+		fsmClearCowHint(fd);
+	}
 	/* Last file of hardlink set, ensure metadata gets set */
 	if (*firstlink) {
 	    fp->setmeta = 1;

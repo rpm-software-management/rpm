@@ -1542,7 +1542,6 @@ RPMDB_RESET
 
 for r in 1 2; do
     runroot rpm -U \
-	--define "_minimize_writes 0" \
 	/build/RPMS/noarch/suicidal-1-${r}.noarch.rpm
 done
 runroot rpm -V --nouser --nogroup suicidal
@@ -1550,19 +1549,92 @@ runroot rpm -V --nouser --nogroup suicidal
 [0],
 [],
 [])
+RPMTEST_CLEANUP
 
+RPMTEST_SETUP_RW([rpm -U <partially changed files>])
+AT_KEYWORDS([install update reflink])
+
+for r in 1 2 3 4; do
+    runroot rpmbuild -bb --quiet \
+		--define "rel ${r}" \
+		/data/SPECS/reflink.spec
+done
+
+# Contents must be right whether or not the data can be cloned
 RPMTEST_CHECK([
 RPMDB_RESET
 
-for r in 1 2; do
+for r in 1 2 3 4; do
     runroot rpm -U \
-	--define "_minimize_writes 1" \
-	/build/RPMS/noarch/suicidal-1-${r}.noarch.rpm
+	/build/RPMS/noarch/reflink-1-${r}.noarch.rpm
+    runroot rpm -V --nouser --nogroup reflink
 done
-runroot rpm -V --nouser --nogroup suicidal
 ],
 [0],
 [],
+[])
+
+# Old data differing from the package, a short old file and a fifo
+RPMTEST_CHECK([
+RPMDB_RESET
+d="${RPMTEST}"/opt/reflink
+
+runroot rpm -U /build/RPMS/noarch/reflink-1-1.noarch.rpm
+printf X | dd of="${d}"/same bs=1 seek=400000 conv=notrunc status=none
+truncate -s 1000000 "${d}"/big
+rm -f "${d}"/rewritten
+mkfifo "${d}"/rewritten
+runroot rpm -U /build/RPMS/noarch/reflink-1-2.noarch.rpm
+runroot rpm -V --nouser --nogroup reflink
+],
+[0],
+[],
+[])
+RPMTEST_CLEANUP
+
+RPMTEST_SETUP_RW([rpm -U <partially changed files> with reflinks])
+AT_KEYWORDS([install update reflink])
+RPMTEST_SKIP_IF([! { seq 10000 > "${RPMTEST}"/tmp/reflink.1 && cp --reflink=always "${RPMTEST}"/tmp/reflink.1 "${RPMTEST}"/tmp/reflink.2; } 2>/dev/null])
+
+for r in 1 2 3 4; do
+    runroot rpmbuild -bb --quiet \
+		--define "rel ${r}" \
+		/data/SPECS/reflink.spec
+done
+
+RPMTEST_CHECK([
+RPMDB_RESET
+d="${RPMTEST}"/opt/reflink
+
+for r in 1 2 3; do
+    echo "release ${r}"
+    runroot rpm -Uvv --fsmdebug \
+	/build/RPMS/noarch/reflink-1-${r}.noarch.rpm 2>&1 | \
+	sed -n 's/^D: *fsmClone (\(.*\) .*) cloned$/\1/p'
+done
+# A symlink in place of the old file is not followed
+mv "${d}"/same "${d}"/same.old
+ln -s same.old "${d}"/same
+echo "release 4"
+runroot rpm -Uvv --fsmdebug \
+	/build/RPMS/noarch/reflink-1-4.noarch.rpm 2>&1 | \
+	sed -n 's/^D: *fsmClone (\(.*\) .*) cloned$/\1/p'
+runroot rpm -V --nouser --nogroup reflink
+],
+[0],
+[release 1
+release 2
+rewritten
+same
+biglink
+release 3
+rewritten
+same
+biglink
+release 4
+rewritten
+biglink
+],
 [])
 RPMTEST_CLEANUP
 

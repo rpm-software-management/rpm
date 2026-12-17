@@ -692,14 +692,6 @@ Supplements:   (%{name} = %{version}-%{release} and langpacks-%{1})\
 # Which algorithms to calculate package digests on during verification.
 %_pkgverify_digests 8:10
 
-# Minimize writes during transactions (at the cost of more reads) to
-# conserve eg SSD disks (EXPERIMENTAL).
-# 1			enable
-# 0 			disable
-# -1 (or undefined)	autodetect on platforms where supported, otherwise
-# 			default to disabled
-#%_minimize_writes      -1
-
 # Flush file IO during transactions (at a severe cost in performance
 # for rotational disks).
 # 1			enable
