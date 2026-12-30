@@ -1971,7 +1971,8 @@ static rpmRC hdrblobVerifyLengths(rpmTagVal regionTag, uint32_t il, uint32_t dl,
     uint32_t dl_max = HEADER_DATA_MAX;
     if (regionTag == RPMTAG_HEADERSIGNATURES) {
 	il_max = 32;
-	dl_max = 64 * 1024 * 1024;
+	/* File signatures can be as large as the main header. */
+	dl_max = HEADER_DATA_MAX;
     }
     if (hdrchkRange(il_max, il)) {
 	rasprintf(emsg, _("hdr tags: BAD, no. of tags(%" PRIu32 ") out of range"), il);
